@@ -3,6 +3,8 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Data.SqlClient;
+using System.IO;
+using System.Text;
 
 namespace Week3_Prototype
 {
@@ -17,6 +19,12 @@ namespace Week3_Prototype
         private Label lblStatus = new();
 
         private int selectedId = 0;
+        private readonly string settingsPath =
+    Path.Combine(
+        Environment.GetFolderPath(
+            Environment.SpecialFolder.ApplicationData),
+        "LunaStudentManagement",
+        "settings.txt");
 
         private readonly Color purple =
             Color.FromArgb(120, 99, 156);
@@ -32,7 +40,17 @@ namespace Week3_Prototype
             InitializeComponent();
             BuildInterface();
 
-            Shown += (s, e) => LoadStudents();
+            Shown += (s, e) =>
+            {
+                LoadStudents();
+                LoadSettings();
+            };
+        }
+        public frmTaskManager(string username) : this()
+        {
+            Text = "Student Management System - Updated | " +
+                   username + " | v" +
+                   Application.ProductVersion;
         }
 
         // ============================
@@ -124,6 +142,39 @@ namespace Week3_Prototype
             btnClear.Click += (s, e) => ClearFields();
 
             AddLabel("Student Records", 25, 330);
+            Button btnSaveCourse = new Button
+            {
+                Text = "Save Course",
+                Location = new Point(435, 320),
+                Size = new Size(185, 32),
+                BackColor = purple,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+
+            btnSaveCourse.FlatAppearance.BorderSize = 0;
+
+            btnSaveCourse.Click += (s, e) => SaveSettings();
+
+            Controls.Add(btnSaveCourse);
+
+            Button btnExportCsv = new Button
+            {
+                Text = "Export CSV",
+                Location = new Point(640, 320),
+                Size = new Size(185, 32),
+                BackColor = purple,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+
+            btnExportCsv.FlatAppearance.BorderSize = 0;
+
+            btnExportCsv.Click += (s, e) => ExportReport();
+
+            Controls.Add(btnExportCsv);
 
             dgvStudents.SetBounds(25, 360, 800, 205);
             dgvStudents.BackgroundColor = Color.White;
@@ -457,6 +508,144 @@ namespace Week3_Prototype
         // ERROR HANDLING
         // ============================
 
+        private void SaveSettings()
+        {
+            if (cboCourse.SelectedIndex == -1)
+            {
+                MessageBox.Show("Please select a course first.");
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(settingsPath)!);
+
+                File.WriteAllText(settingsPath, cboCourse.Text);
+
+                lblStatus.Text = "Status: Course setting saved.";
+
+                AppLogger.Log("INFO", "Course setting saved.");
+
+                MessageBox.Show(
+                    "Course setting saved successfully.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                AppLogger.Log("ERROR", "Settings access denied.");
+
+                MessageBox.Show("Unable to access the settings folder.");
+            }
+            catch (IOException)
+            {
+                AppLogger.Log("ERROR", "Failed to save settings.");
+
+                MessageBox.Show("Unable to save the settings file.");
+            }
+        }
+
+        private void LoadSettings()
+        {
+            try
+            {
+                if (File.Exists(settingsPath))
+                {
+                    string savedCourse =
+                        File.ReadAllText(settingsPath).Trim();
+
+                    if (cboCourse.Items.Contains(savedCourse))
+                    {
+                        cboCourse.SelectedItem = savedCourse;
+
+                        lblStatus.Text =
+                            "Status: Saved course restored.";
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                AppLogger.Log("ERROR", "Settings access denied.");
+
+                MessageBox.Show("Unable to access saved settings.");
+            }
+            catch (IOException)
+            {
+                AppLogger.Log("ERROR", "Failed to load settings.");
+
+                MessageBox.Show("Unable to load saved settings.");
+            }
+        }
+
+        private string EscapeCsv(string value)
+        {
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        private void ExportReport()
+        {
+            using SaveFileDialog dialog = new SaveFileDialog
+            {
+                Filter = "CSV Files (*.csv)|*.csv",
+                FileName = "Student_Report.csv",
+                Title = "Export Student Report"
+            };
+
+            if (dialog.ShowDialog() != DialogResult.OK)
+                return;
+
+            try
+            {
+                var students = repository.GetAll();
+
+                StringBuilder csv = new StringBuilder();
+
+                csv.AppendLine(
+                    "Student ID,Full Name,Course,Year Level");
+
+                foreach (var student in students)
+                {
+                    csv.AppendLine(
+                        $"{student.StudentId}," +
+                        $"{EscapeCsv(student.FullName)}," +
+                        $"{EscapeCsv(student.Course)}," +
+                        $"{student.YearLevel}");
+                }
+
+                File.WriteAllText(
+                    dialog.FileName,
+                    csv.ToString(),
+                    new UTF8Encoding(true));
+
+                lblStatus.Text = "Status: Report exported successfully.";
+
+                AppLogger.Log("INFO", "Student report exported.");
+
+                MessageBox.Show(
+                    "Student report exported successfully.",
+                    "Export Report",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                AppLogger.Log("ERROR", "Report access denied.");
+
+                MessageBox.Show("Unable to access the selected folder.");
+            }
+            catch (IOException)
+            {
+                AppLogger.Log("ERROR", "Report export failed.");
+
+                MessageBox.Show("Unable to save the report.");
+            }
+            catch (SqlException)
+            {
+                AppLogger.Log("ERROR", "Report database error.");
+
+                MessageBox.Show("Unable to retrieve student records.");
+            }
+        }
+
         private void ShowWarning(string message)
         {
             MessageBox.Show(
@@ -476,6 +665,11 @@ namespace Week3_Prototype
                 MessageBoxIcon.Error);
 
             lblStatus.Text = "Status: Database connection error.";
+        }
+
+        private void frmTaskManager_Load(object sender, EventArgs e)
+        {
+
         }
     }
 }

@@ -1,4 +1,12 @@
 ﻿
+USE master;
+GO
+
+IF DB_ID('Week4_CRUD_DB') IS NULL
+BEGIN
+    CREATE DATABASE Week4_CRUD_DB;
+END;
+GO
 USE Week4_CRUD_DB;
 GO
 
